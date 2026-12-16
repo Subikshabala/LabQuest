@@ -4,8 +4,7 @@ import {
   ArrowLeft, ArrowRight, Check, CheckCircle2, Circle, Clock3,
   KeyRound, Network, RotateCw, Server, Terminal, TriangleAlert,
 } from 'lucide-react'
-import { diagnosticActions, initialLogs, scenario } from '../data/scenario'
-import { evaluateDiagnosis } from '../data/evaluation'
+import { evaluateAttempt } from '../data/api'
 
 const diagnosisOptions = [
   { id: 'database-down', title: 'Database service is down', detail: 'The database process has stopped or is not accepting connections.' },
@@ -16,17 +15,20 @@ const diagnosisOptions = [
 
 const actionIcons = { server: Server, key: KeyRound, network: Network, refresh: RotateCw }
 
-export default function SimulationPage({ onComplete }) {
+export default function SimulationPage({ onComplete, scenario }) {
   const navigate = useNavigate()
-  const [logs, setLogs] = useState(initialLogs)
+  const [logs, setLogs] = useState(scenario.initialLogs)
   const [completedActions, setCompletedActions] = useState([])
   const [selectedDiagnosis, setSelectedDiagnosis] = useState('')
   const [feedback, setFeedback] = useState({})
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  function runAction(action) {
-    if (completedActions.includes(action.id)) return
+  function runAction(actionId) {
+    if (completedActions.includes(actionId)) return
     const timestamp = new Date().toLocaleTimeString('en-GB', { hour12: false })
+    const action = scenario.diagnosticActions.find((item) => item.id === actionId)
+    if (!action) return
     setCompletedActions((current) => [...current, action.id])
     setFeedback((current) => ({ ...current, [action.id]: action.feedback }))
     setLogs((current) => [
@@ -36,15 +38,30 @@ export default function SimulationPage({ onComplete }) {
     setError('')
   }
 
-  function submitDiagnosis(event) {
+  async function submitDiagnosis(event) {
     event.preventDefault()
     if (!selectedDiagnosis) {
       setError('Select the most likely root cause before submitting.')
       return
     }
-    const result = evaluateDiagnosis(selectedDiagnosis, completedActions)
-    onComplete(result)
-    navigate('/results')
+    setSubmitting(true)
+    try {
+      const response = await evaluateAttempt({
+        scenarioId: scenario.id,
+        diagnosis: selectedDiagnosis,
+        completedActions,
+      })
+      onComplete(response.result, response.storage)
+      navigate('/results')
+    } catch (requestError) {
+      setError(
+        requestError.code === 'API_UNAVAILABLE'
+          ? 'The evaluation service is unavailable. Reconnect to LabQuest and try again; your diagnosis has not been submitted.'
+          : requestError.message,
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -58,13 +75,13 @@ export default function SimulationPage({ onComplete }) {
         <section className="simulation-panel diagnostic-panel">
           <div className="panel-heading"><div><h2>Run diagnostics</h2><p>Investigate the system to gather evidence.</p></div><span className="step-count">{completedActions.length}/4</span></div>
           <div className="diagnostic-list">
-            {diagnosticActions.map((action) => {
+            {scenario.diagnosticActions.map((action) => {
               const Icon = actionIcons[action.icon]
               const done = completedActions.includes(action.id)
               return <article className={`diagnostic-action ${done ? 'action-complete' : ''}`} key={action.id}>
                 <div className={`action-icon ${action.id}`}><Icon size={17} /></div>
                 <div className="action-copy"><h3>{action.title}</h3><p>{action.detail}</p>{feedback[action.id] && <div className={`action-feedback ${action.id === 'restart' ? 'caution' : action.id === 'credentials' ? 'finding' : ''}`}><CheckCircle2 size={14} />{feedback[action.id]}</div>}</div>
-                <button className={`run-action ${done ? 'ran' : ''}`} onClick={() => runAction(action)} disabled={done} aria-label={`${done ? 'Completed' : 'Run'} ${action.title}`}>{done ? <Check size={15} /> : <ArrowRight size={15} />}</button>
+                <button type="button" className={`run-action ${done ? 'ran' : ''}`} onClick={() => runAction(action.id)} disabled={done} aria-label={`${done ? 'Completed' : 'Run'} ${action.title}`}>{done ? <Check size={15} /> : <ArrowRight size={15} />}</button>
               </article>
             })}
           </div>
@@ -79,7 +96,7 @@ export default function SimulationPage({ onComplete }) {
           <div className="diagnosis-options">{diagnosisOptions.map((option) => <label className={`diagnosis-option ${selectedDiagnosis === option.id ? 'selected' : ''}`} key={option.id}><input type="radio" name="diagnosis" value={option.id} checked={selectedDiagnosis === option.id} onChange={(event) => { setSelectedDiagnosis(event.target.value); setError('') }} /><span className="radio-mark">{selectedDiagnosis === option.id ? <Check size={11} /> : <Circle size={13} />}</span><span className="diagnosis-copy"><strong>{option.title}</strong><small>{option.detail}</small></span></label>)}</div>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="diagnosis-hint"><span className="hint-mark">i</span><p>You can run as many diagnostics as you need before submitting your diagnosis.</p></div>
-          <button type="submit" className="button button-primary submit-diagnosis">Submit diagnosis<ArrowRight size={16} /></button>
+          <button type="submit" className="button button-primary submit-diagnosis" disabled={submitting}>{submitting ? 'Evaluating…' : 'Submit diagnosis'}{!submitting && <ArrowRight size={16} />}</button>
           <div className="privacy-note"><CheckCircle2 size={14} />Your progress is saved automatically</div>
         </form>
       </div>

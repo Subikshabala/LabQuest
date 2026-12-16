@@ -20,7 +20,7 @@ function chartData(results) {
   }))
 }
 
-export default function ResultsPage({ result, results }) {
+export default function ResultsPage({ result, results, storage }) {
   if (!result) {
     return <div className="inner-page empty-results"><div className="empty-results-icon"><Target size={23} /></div><div className="eyebrow">YOUR PROGRESS</div><h1>Your first result is waiting.</h1><p>Complete the database troubleshooting scenario to see your score, insights, and learning progress here.</p><Link className="button button-primary" to="/labs/database">Explore the database lab<ArrowRight size={16} /></Link></div>
   }
@@ -43,7 +43,7 @@ export default function ResultsPage({ result, results }) {
       </section>
       <section className="explanation-card"><div className="explanation-title"><div className="explanation-icon"><CheckCircle2 size={18} /></div><div><div className="eyebrow">THE ROOT CAUSE</div><h2>Expired database credentials</h2></div></div><p>{result.explanation}</p><div className="explanation-takeaway"><strong>Key takeaway</strong><span>Start with low-risk checks. Verify the server and network before changing a healthy service.</span></div></section>
       <section className="performance-card"><div className="performance-heading"><div><div className="eyebrow">YOUR LEARNING JOURNEY</div><h2>Performance over time</h2></div><span className="attempt-count">{results.length} {results.length === 1 ? 'attempt' : 'attempts'}</span></div>{results.length < 2 ? <div className="chart-empty"><span><TrendingUp size={18} /></span><p>Your next attempt will appear here. Keep practicing to see your progress over time.</p></div> : <div className="performance-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}><defs><linearGradient id="scoreFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7867e5" stopOpacity={0.2} /><stop offset="90%" stopColor="#7867e5" stopOpacity={0.01} /></linearGradient></defs><CartesianGrid stroke="#eeeef3" strokeDasharray="3 4" vertical={false} /><XAxis dataKey="attempt" tick={{ fontSize: 10, fill: '#969bab' }} axisLine={false} tickLine={false} /><YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#969bab' }} axisLine={false} tickLine={false} /><Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #eeeef3', fontSize: 11 }} formatter={(value) => [`${value}%`, 'Score']} /><Area type="monotone" dataKey="score" stroke="#7665df" strokeWidth={2.5} fill="url(#scoreFill)" dot={{ fill: '#7665df', r: 4, strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 5 }} /></AreaChart></ResponsiveContainer></div>}</section>
-      <div className="results-footer"><span><CheckCircle2 size={14} />Your result has been saved on this device.</span><Link to="/labs">Explore more labs<ArrowRight size={14} /></Link></div>
+      <div className="results-footer"><span><CheckCircle2 size={14} />{storage === 'local' ? 'Saved only in this browser; MongoDB is unavailable.' : storage === 'mongodb' ? 'Your result is saved in MongoDB.' : 'This result could not be saved and will be lost when you leave or refresh.'}</span><Link to="/labs">Explore more labs<ArrowRight size={14} /></Link></div>
     </div>
   )
 }

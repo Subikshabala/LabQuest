@@ -1,12 +1,8 @@
 const storageKey = 'labquest.progress.v1'
 
 export function readProgress() {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(storageKey) || '{"results":[]}')
-    return { results: Array.isArray(saved.results) ? saved.results : [] }
-  } catch {
-    return { results: [] }
-  }
+  const saved = JSON.parse(window.localStorage.getItem(storageKey) || '{"results":[]}')
+  return { results: Array.isArray(saved.results) ? saved.results : [] }
 }
 
 export function saveProgress(progress) {

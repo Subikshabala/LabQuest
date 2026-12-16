@@ -5,8 +5,10 @@ import {
   Database, Flame, LayoutDashboard, LockKeyhole, Menu, Network, Search,
   Settings2, ShieldCheck, Sparkles, TerminalSquare, X,
 } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { fetchProgress, fetchScenarios } from './data/api'
 import { readProgress, saveProgress } from './data/progress'
+import { scenario as fallbackScenario } from './data/scenario'
 import './App.css'
 
 const SimulationPage = lazy(() => import('./components/SimulationPage'))
@@ -19,7 +21,7 @@ const labs = [
   { title: 'Debugging Lab', description: 'Track down elusive bugs in realistic code scenarios.', icon: Code2, tone: 'green', level: 'Coming soon', duration: '—', available: false, category: 'DEBUGGING' },
 ]
 
-function PageFrame({ progress, onComplete }) {
+function PageFrame({ progress, onComplete, scenario, loading, notice, storage }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const location = useLocation()
   const titles = { '/': 'Overview', '/labs': 'Explore labs', '/labs/database': 'Database lab', '/simulation': 'Simulation', '/results': 'Your results' }
@@ -54,7 +56,7 @@ function PageFrame({ progress, onComplete }) {
           <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{titles[location.pathname] || 'LabQuest'}</strong></div>
           <div className="topbar-actions"><button className="search-trigger" aria-label="Search labs"><Search size={16} /><span>Search anything...</span><kbd>⌘ K</kbd></button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button><div className="topbar-divider" /><div className="profile-avatar top-avatar">SC</div></div>
         </header>
-        <main className="page-content"><Suspense fallback={<div className="route-loading">Loading your lab…</div>}><Routes><Route path="/" element={<Dashboard progress={progress} />} /><Route path="/labs" element={<LabsPage />} /><Route path="/labs/database" element={<DatabaseLab />} /><Route path="/simulation" element={<SimulationPage onComplete={onComplete} />} /><Route path="/results" element={<ResultsPage result={progress.results.at(-1)} results={progress.results} />} /><Route path="*" element={<Dashboard progress={progress} />} /></Routes></Suspense></main>
+        <main className="page-content">{notice && <div className="api-notice" role="status">{notice}</div>}<Suspense fallback={<div className="route-loading">Loading your lab…</div>}><Routes><Route path="/" element={<Dashboard progress={progress} loading={loading} />} /><Route path="/labs" element={<LabsPage scenario={scenario} />} /><Route path="/labs/database" element={<DatabaseLab scenario={scenario} />} /><Route path="/simulation" element={<SimulationPage scenario={scenario} onComplete={onComplete} />} /><Route path="/results" element={<ResultsPage result={progress.results.at(-1)} results={progress.results} storage={storage} />} /><Route path="*" element={<Dashboard progress={progress} loading={loading} />} /></Routes></Suspense></main>
       </div>
     </div>
   )
@@ -81,13 +83,14 @@ function getStreak(results) {
   return streak
 }
 
-function Dashboard({ progress }) {
+function Dashboard({ progress, loading }) {
   const scores = progress.results.map((result) => result.score)
   const average = scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : 0
   const streak = getStreak(progress.results)
   return (
     <div className="dashboard-page">
       <div className="welcome-row"><div><Eyebrow icon={Sparkles}>YOUR LEARNING SPACE</Eyebrow><h1>Welcome back, Student <span className="wave">✦</span></h1><p className="welcome-copy">A little progress each day adds up to big results. Ready to dive in?</p></div><div className="welcome-date"><span className="date-dot" />{new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</div></div>
+      {loading && <div className="progress-loading"><span className="loading-spinner" />Loading your saved progress…</div>}
       <section className="stats-grid" aria-label="Learning statistics">
         <StatCard label="Labs completed" value={progress.results.length ? '1' : '0'} change={progress.results.length ? 'Database lab' : 'Your first lab is ready'} icon={BookOpen} tone="violet" />
         <StatCard label="Scenarios solved" value={String(progress.results.length)} change={progress.results.length ? `${progress.results.length} completed attempt${progress.results.length === 1 ? '' : 's'}` : 'Try your first scenario'} icon={BrainCircuit} tone="blue" />
@@ -123,24 +126,86 @@ function ActivityRow({ icon: Icon, tone, title, detail, when, score }) {
   return <div className="activity-row"><div className={`activity-icon ${tone}`}><Icon size={17} /></div><div className="activity-description"><strong>{title}</strong><span>{detail}</span></div><span className="activity-when">{when}</span><span className="activity-score"><Check size={14} />{score}</span><ArrowRight className="activity-arrow" size={16} /></div>
 }
 
-function LabsPage() {
-  return <div className="inner-page"><div className="page-intro"><Eyebrow icon={BookOpen}>PRACTICE MAKES PROGRESS</Eyebrow><h1>Explore labs</h1><p>Build real-world computer science skills, one hands-on challenge at a time.</p></div><div className="lab-filters"><button className="filter-button active">All labs <span>4</span></button><button className="filter-button">Available <span>1</span></button><button className="filter-button">Coming soon <span>3</span></button><div className="filter-sort">Sort by <strong>Recommended</strong><ChevronDown size={15} /></div></div><div className="labs-page-grid">{labs.map((lab) => <LabCard key={lab.title} lab={lab} />)}</div><div className="coming-banner"><div className="coming-banner-icon"><Sparkles size={19} /></div><div><strong>More ways to learn are on the way</strong><p>We're building fresh challenges for you. Check back soon!</p></div><ArrowDownRight size={17} className="coming-arrow" /></div></div>
+function LabsPage({ scenario }) {
+  const availableLabs = labs.map((lab) => lab.category === 'DATABASES' ? { ...lab, title: scenario.title, description: scenario.description, duration: scenario.duration } : lab)
+  return <div className="inner-page"><div className="page-intro"><Eyebrow icon={BookOpen}>PRACTICE MAKES PROGRESS</Eyebrow><h1>Explore labs</h1><p>Build real-world computer science skills, one hands-on challenge at a time.</p></div><div className="lab-filters"><button className="filter-button active">All labs <span>4</span></button><button className="filter-button">Available <span>1</span></button><button className="filter-button">Coming soon <span>3</span></button><div className="filter-sort">Sort by <strong>Recommended</strong><ChevronDown size={15} /></div></div><div className="labs-page-grid">{availableLabs.map((lab) => <LabCard key={lab.title} lab={lab} />)}</div><div className="coming-banner"><div className="coming-banner-icon"><Sparkles size={19} /></div><div><strong>More ways to learn are on the way</strong><p>We're building fresh challenges for you. Check back soon!</p></div><ArrowDownRight size={17} className="coming-arrow" /></div></div>
 }
 
-function DatabaseLab() {
-  return <div className="inner-page"><Link to="/labs" className="back-link"><ArrowRight size={15} />All labs</Link><div className="scenario-hero"><div className="scenario-icon"><Database size={27} /></div><Eyebrow icon={Sparkles}>DATABASE LAB · SCENARIO 01</Eyebrow><h1>Database Connection Failure</h1><p>A web application suddenly cannot connect to its database. Your team is counting on you to identify the root cause and get things running again.</p><div className="scenario-details"><span><span className="difficulty-dot" />Intermediate</span><span><Clock3 size={15} />5 minutes</span><span><BrainCircuit size={15} />4 diagnostic steps</span></div><Link to="/simulation" className="button button-primary">Start simulation<ArrowRight size={16} /></Link></div><div className="scenario-lower"><article className="scenario-info-card"><div className="scenario-info-icon"><Search size={18} /></div><div><h3>Your mission</h3><p>Investigate the outage by running targeted diagnostics. Read the system output carefully, connect the evidence, and choose the right actions to restore service.</p></div></article><article className="scenario-info-card"><div className="scenario-info-icon goals"><ShieldCheck size={18} /></div><div><h3>What you'll practice</h3><ul><li>Reading database connection logs</li><li>Identifying root causes systematically</li><li>Choosing the safest recovery steps</li></ul></div></article></div></div>
+function DatabaseLab({ scenario }) {
+  if (!scenario) return <div className="route-loading">Loading scenario…</div>
+  return <div className="inner-page"><Link to="/labs" className="back-link"><ArrowRight size={15} />All labs</Link><div className="scenario-hero"><div className="scenario-icon"><Database size={27} /></div><Eyebrow icon={Sparkles}>DATABASE LAB · SCENARIO 01</Eyebrow><h1>{scenario.title}</h1><p>{scenario.description}</p><div className="scenario-details"><span><span className="difficulty-dot" />{scenario.difficulty}</span><span><Clock3 size={15} />{scenario.duration}</span><span><BrainCircuit size={15} />{scenario.diagnosticActions.length} diagnostic steps</span></div><Link to="/simulation" className="button button-primary">Start simulation<ArrowRight size={16} /></Link></div><div className="scenario-lower"><article className="scenario-info-card"><div className="scenario-info-icon"><Search size={18} /></div><div><h3>Your mission</h3><p>Investigate the outage by running targeted diagnostics. Read the system output carefully, connect the evidence, and choose the right actions to restore service.</p></div></article><article className="scenario-info-card"><div className="scenario-info-icon goals"><ShieldCheck size={18} /></div><div><h3>What you'll practice</h3><ul><li>Reading database connection logs</li><li>Identifying root causes systematically</li><li>Choosing the safest recovery steps</li></ul></div></article></div></div>
 }
 
 function App() {
-  const [progress, setProgress] = useState(readProgress)
-  function handleComplete(result) {
-    setProgress((current) => {
-      const updated = { results: [...current.results, result] }
-      saveProgress(updated)
-      return updated
-    })
+  const [progress, setProgress] = useState({ results: [] })
+  const [scenario, setScenario] = useState(fallbackScenario)
+  const [loading, setLoading] = useState(true)
+  const [notice, setNotice] = useState('')
+  const [storage, setStorage] = useState('loading')
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      try {
+        const response = await fetchScenarios()
+        if (active && response.scenarios[0]) setScenario(response.scenarios[0])
+        if (active && response.storage === 'local') setStorage('local')
+        if (active && response.warning) setNotice(response.warning)
+      } catch (error) {
+        if (active) setNotice(error.message)
+      }
+
+      try {
+        const remote = await fetchProgress()
+        if (active) {
+          setProgress({ results: remote.results })
+          setStorage('mongodb')
+        }
+      } catch (error) {
+        if (error.code === 'DATABASE_UNAVAILABLE' || error.code === 'API_UNAVAILABLE') {
+          try {
+            const local = readProgress()
+            if (active) {
+              setProgress(local)
+              setStorage('local')
+              setNotice(
+                error.code === 'DATABASE_UNAVAILABLE'
+                  ? 'MongoDB is unavailable. The lab and server-side evaluation remain available; progress is saved only in this browser.'
+                  : error.message,
+              )
+            }
+          } catch (storageError) {
+            if (active) setNotice(`Progress could not be loaded or saved locally: ${storageError.message}`)
+          }
+        } else if (active) {
+          setNotice(error.message)
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    load()
+    return () => { active = false }
+  }, [])
+
+  function handleComplete(result, persistence) {
+    const updated = { results: [...progress.results, result] }
+    let resultStorage = persistence
+    if (persistence === 'local') {
+      try {
+        saveProgress(updated)
+        setNotice('MongoDB is unavailable. This result is saved only in this browser.')
+      } catch (error) {
+        setNotice(`The result was evaluated, but could not be saved locally: ${error.message}`)
+        resultStorage = 'memory'
+      }
+    } else {
+      setNotice('')
+    }
+    setProgress(updated)
+    setStorage(resultStorage)
   }
-  return <BrowserRouter><PageFrame progress={progress} onComplete={handleComplete} /></BrowserRouter>
+  return <BrowserRouter><PageFrame progress={progress} onComplete={handleComplete} scenario={scenario} loading={loading} notice={notice} storage={storage} /></BrowserRouter>
 }
 
 export default App
