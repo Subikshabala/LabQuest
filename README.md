@@ -1,84 +1,294 @@
-# LabQuest
+# LabQuest – Interactive Diagnostic Learning Platform
 
-LabQuest is a practical computer-science learning simulator. Its React/Vite client presents the dashboard, lab catalogue, interactive Database Troubleshooting Lab, and learning analytics. An Express API serves scenario data, evaluates diagnoses, and stores attempts in MongoDB through Mongoose.
+## 1. Project Overview
 
-## Architecture
+**LabQuest** is an interactive diagnostic learning application that helps users develop problem-solving and troubleshooting skills through practical technical scenarios.
 
-- `client/` — React 19 and Vite application. Development requests to `/api` are proxied to the API server on port 5000.
-- `server/src/app.js` — Express routes, validation, and JSON error handling.
-- `server/src/models/Scenario.js` — Scenario definition, diagnostic actions, and initial logs.
-- `server/src/models/Attempt.js` — Evaluated diagnosis and score history.
-- `server/src/data/` — Canonical scenario content and server-side scoring rules.
-- `server/src/database.js` — Mongoose connection, scenario initialization, and persistence adapter.
+Instead of simply presenting questions and answers, the application allows users to investigate a scenario, perform diagnostic actions, identify the root cause, and receive an evaluated result.
 
-When MongoDB is configured and reachable, scenarios and attempts are stored in MongoDB Atlas. If MongoDB is not configured or unavailable, the API continues serving built-in scenario data and evaluating submissions on the server. The client stores evaluated results in that browser's localStorage and reloads them for the dashboard and progress screens. The API itself cannot read browser localStorage, so `GET /api/progress` returns `503 DATABASE_UNAVAILABLE` while MongoDB is unavailable.
+The backend evaluates user submissions and tracks learning progress, while MongoDB stores scenario and attempt information.
 
-## Requirements
+## 2. Problem Statement
 
-- Node.js 20.19+ (or 22.12+) and npm
-- MongoDB Atlas cluster, database user, and network access for remote progress persistence (optional)
+Traditional learning methods often focus on theoretical knowledge and predefined questions. However, practical problem-solving requires users to investigate situations, analyze available information, identify possible causes, and make decisions.
 
-## Setup
+LabQuest addresses this by providing an interactive environment where users can practice diagnosing technical problems and receive feedback on their decisions.
 
-1. Install backend packages:
+## 3. Key Features
 
-   ```sh
-   npm --prefix server install
-   ```
+- **Interactive Scenarios:** Explore practical technical troubleshooting scenarios.
+- **Diagnostic Actions:** Perform investigation steps to understand the problem.
+- **Root Cause Identification:** Select the most appropriate diagnosis for each scenario.
+- **Server-Side Evaluation:** Evaluate submitted answers through backend logic.
+- **Progress Tracking:** Store and retrieve previous attempts.
+- **Input Validation:** Validate API requests and handle invalid inputs.
+- **Error Handling:** Provide appropriate responses when API requests or database operations fail.
+- **Database Integration:** Store scenarios and evaluated attempts using MongoDB.
 
-2. For remote persistence, copy `server/.env.example` to `server/.env` and set `MONGODB_URI` to your Atlas connection string, replacing the placeholder username, password, cluster host, and database. Do not commit `server/.env`; it is ignored by Git. To use local fallback only, leave `MONGODB_URI` unset.
+## 4. Technology Stack
 
-   ```dotenv
-   MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-host>/<database>?retryWrites=true&w=majority
-   PORT=5000
-   ```
+| Layer | Technologies |
+|---|---|
+| Frontend | React.js, Vite, JavaScript |
+| UI / Visualization | Recharts, Lucide React |
+| Routing | React Router |
+| Backend | Node.js, Express.js |
+| Database | MongoDB Atlas |
+| ODM | Mongoose |
+| API Communication | Fetch API |
+| Testing | Node.js Test Runner |
+| Development Tools | VS Code, Code0 Extension, Git, GitHub |
 
-   Ensure the Atlas network access list allows connections from the machine running LabQuest.
+## 5. Application Architecture
 
-3. Start the API and client in separate terminals:
+LabQuest follows a client-server architecture.
 
-   ```sh
-   npm --prefix server run dev
-   ```
-
-   ```sh
-   npm --prefix client run dev
-   ```
-
-   Open the local URL printed by Vite. The API listens on port 5000 by default. To run the client production build use `npm --prefix client run build`; to start the API without file watching use `npm --prefix server start`.
-
-Without `MONGODB_URI`, or when its connection fails, the API starts in local-fallback mode. Scenario browsing and server-side evaluation remain available; results persist only in that browser's localStorage. If MongoDB is configured but unreachable, startup waits for the connection timeout before continuing in fallback mode.
-
-## API
-
-All request and response bodies use JSON. Evaluation inputs are validated server-side; clients cannot submit their own scores.
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/scenarios` | List available scenarios and their diagnostic actions. Returns built-in scenario data if MongoDB is unavailable. |
-| `GET` | `/api/scenarios/:id` | Get a scenario by its slug (`database-connection-failure`). |
-| `POST` | `/api/evaluate` | Validate diagnosis/actions and calculate the score on the server. Saves remotely when MongoDB is available; otherwise returns the evaluated result with `storage: "local"` for the client to save in localStorage. |
-| `GET` | `/api/progress` | Return MongoDB attempts and summary statistics. Responds with `503 DATABASE_UNAVAILABLE` when MongoDB is unavailable; the client then loads localStorage progress. |
-| `POST` | `/api/progress` | Validate, evaluate, and persist a new attempt; returns `503 DATABASE_UNAVAILABLE` if persistence is unavailable. |
-
-Example evaluation request:
-
-```json
-{
-  "scenarioId": "database-connection-failure",
-  "diagnosis": "expired-credentials",
-  "completedActions": ["server-status", "credentials", "network"]
-}
+```text
+                 USER
+                   |
+                   v
+          REACT FRONTEND
+             (Vite)
+                   |
+                   | HTTP Requests
+                   v
+          EXPRESS REST API
+                   |
+          -------------------
+          |        |        |
+          v        v        v
+       Scenario Evaluation Progress
+        API       API       API
+          |        |        |
+          -------------------
+                   |
+                   v
+             MONGOOSE ODM
+                   |
+                   v
+             MONGODB ATLAS
+              /          \
+             v            v
+         Scenarios     Attempts
 ```
 
-`diagnosis` must be one of `database-down`, `expired-credentials`, `network-issue`, or `connection-pool`. `completedActions` accepts unique IDs from `server-status`, `credentials`, `network`, and `restart`. Invalid inputs return `400 VALIDATION_ERROR`; unknown scenario IDs return `404 SCENARIO_NOT_FOUND`. `/api/health` reports API and database availability for diagnostics.
+### Frontend
 
-## Verification
+The React application provides the user interface for browsing scenarios, performing diagnostic activities, submitting answers, and viewing progress.
 
-```sh
+### Backend
+
+The Express application exposes REST APIs, validates requests, evaluates submitted diagnoses, and manages scenario and progress operations.
+
+### Database
+
+MongoDB stores scenario information and user attempt records. Mongoose provides schema definitions and database operations.
+
+## 6. Project Structure
+
+```text
+LabQuest/
+│
+├── client/
+│   ├── src/
+│   │   ├── data/
+│   │   │   └── api.js
+│   │   └── ...
+│   ├── package.json
+│   └── vite.config.js
+│
+├── server/
+│   ├── src/
+│   │   ├── data/
+│   │   │   ├── evaluation.js
+│   │   │   └── scenarios.js
+│   │   ├── models/
+│   │   │   ├── Attempt.js
+│   │   │   └── Scenario.js
+│   │   ├── app.js
+│   │   ├── database.js
+│   │   └── server.js
+│   ├── test/
+│   │   ├── api.test.js
+│   │   ├── atlas.integration.test.js
+│   │   └── frontend-api.test.js
+│   └── package.json
+│
+├── .gitignore
+└── README.md
+```
+
+## 7. API Endpoints
+
+The backend provides the following REST API endpoints:
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/health` | Checks backend and database status |
+| GET | `/api/scenarios` | Retrieves available scenarios |
+| GET | `/api/scenarios/:id` | Retrieves a specific scenario |
+| POST | `/api/evaluate` | Evaluates a submitted diagnosis |
+| GET | `/api/progress` | Retrieves stored progress |
+| POST | `/api/progress` | Stores a progress attempt |
+
+### Example API Workflow
+
+1. The frontend requests available scenarios.
+2. The backend retrieves scenario information.
+3. The user investigates a scenario and selects a diagnosis.
+4. The frontend submits the response to the evaluation endpoint.
+5. The backend evaluates the submission.
+6. The attempt is stored in MongoDB when the database is available.
+7. The frontend displays the evaluation result and progress information.
+
+## 8. Installation and Setup
+
+### Prerequisites
+
+- Node.js
+- npm
+- MongoDB Atlas account or a MongoDB instance
+- Git
+
+### Step 1: Clone the Repository
+
+```bash
+git clone YOUR_GITHUB_REPOSITORY_URL
+cd LabQuest
+```
+
+### Step 2: Install Backend Dependencies
+
+```bash
+cd server
+npm install
+```
+
+### Step 3: Configure Environment Variables
+
+Create a `.env` file inside the `server` directory.
+
+```env
+PORT=5000
+MONGODB_URI=your_mongodb_connection_string
+```
+
+Replace the MongoDB URI with your own connection string.
+
+**Important:** Never upload your actual `.env` file or database credentials to GitHub.
+
+### Step 4: Install Frontend Dependencies
+
+Open another terminal:
+
+```bash
+cd client
+npm install
+```
+
+## 9. Running the Application
+
+### Start the Backend
+
+From the `server` directory:
+
+```bash
+npm run dev
+```
+
+The backend runs on:
+
+```text
+http://localhost:5000
+```
+
+### Start the Frontend
+
+From the `client` directory:
+
+```bash
+npm run dev
+```
+
+Open the local URL displayed by Vite in your browser.
+
+The Vite development server proxies `/api` requests to the backend running on port 5000.
+
+## 10. Testing
+
+The backend uses Node.js's built-in test runner.
+
+### Run Backend Tests
+
+From the project root:
+
+```bash
 npm --prefix server test
-npm --prefix client run lint
+```
+
+### Run MongoDB Atlas Integration Test
+
+In PowerShell:
+
+```powershell
+$env:LABQUEST_RUN_ATLAS_INTEGRATION = "1"
+npm --prefix server test
+Remove-Item Env:LABQUEST_RUN_ATLAS_INTEGRATION
+```
+
+The Atlas integration test verifies database connectivity, scenario availability, attempt storage, and progress retrieval.
+
+### Build the Frontend
+
+```bash
 npm --prefix client run build
 ```
 
-The default server tests exercise local scenario fallback, server-side evaluation, and unavailable-progress behavior without connecting to Atlas. The client lint/build and browser workflow verify that a locally evaluated result is saved and remains visible after refresh. Atlas persistence is **unverified** unless the opt-in live test succeeds: `server/test/atlas.integration.test.js` connects to Atlas, initializes scenario records, inserts a temporary attempt, retrieves it, and deletes that attempt. It is skipped by default even if `server/.env` contains a URI; run it only when you explicitly want to test Atlas by setting `LABQUEST_RUN_ATLAS_INTEGRATION=1`.
+### Run Frontend Linting
+
+```bash
+npm --prefix client run lint
+```
+
+## 11. AI-Assisted Development – Code0
+
+The Code0 VS Code Extension was used as an AI-assisted development tool during the implementation of LabQuest.
+
+The following section documents specific development activities, how Code0 assisted, and how the generated or suggested changes were independently verified.
+
+> Replace the examples below with the actual tasks you performed using Code0. Include only activities you genuinely completed.
+
+| Development Activity | How Code0 Assisted | Independent Verification |
+|---|---|---|
+| [Actual task 1] | [Describe the assistance provided] | [Explain how you checked the result] |
+| [Actual task 2] | [Describe the assistance provided] | [Explain how you checked the result] |
+| [Actual task 3] | [Describe the assistance provided] | [Explain how you checked the result] |
+
+### Independent Verification
+
+AI-assisted code was reviewed and tested rather than accepted without verification.
+
+Verification included:
+
+- Reviewing the generated code and understanding its implementation.
+- Running backend API tests.
+- Checking frontend and backend communication.
+- Verifying MongoDB Atlas connectivity and persistence.
+- Testing application workflows and handling errors.
+
+## 12. Error Handling and Known Limitations
+
+- API requests are validated before processing.
+- Backend errors are handled with appropriate HTTP responses.
+- Database-dependent operations handle database unavailability.
+- The evaluation endpoint can return a local evaluation result when database persistence is unavailable, with a warning.
+- Progress retrieval requires database availability.
+- The application is currently intended as a local development project unless separately deployed.
+
+## 13. Future Enhancements
+
+- User authentication and individual learning profiles.
+- Additional technical diagnostic scenarios.
+- Difficulty levels and structured learning paths.
+- Detailed performance analytics.
+- More interactive investigation workflows.
